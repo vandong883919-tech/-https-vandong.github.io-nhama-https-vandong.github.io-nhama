@@ -1,0 +1,102 @@
+using UnityEngine;
+using System.Collections.Generic;
+
+public class PlayerController : MonoBehaviour
+{
+    [Header("Movement & Crouch")]
+    public float crouchHeight = 0.5f;
+    public float standHeight = 2.0f;
+    private bool isCrouched = false;
+    private CharacterController charController;
+
+    [Header("Flashlight")]
+    public GameObject lightSource;
+    public float batteryLife = 100f;
+    private bool isFlashlightOn = false;
+
+    [Header("Interaction")]
+    public float interactionDistance = 3f;
+    public List<string> inventory = new List<string>(); // Chứa ID chìa khóa đã nhặt
+
+    [Header("Audio")]
+    public AudioSource footstepSource;
+    public AudioClip[] footstepClips;
+
+    void Start() {
+        charController = GetComponent<CharacterController>();
+    }
+
+    void Update() {
+        // Điều khiển Đèn pin
+        if (Input.GetKeyDown(KeyCode.F)) ToggleFlashlight();
+        if (isFlashlightOn && batteryLife > 0) batteryLife -= Time.deltaTime * 0.5f;
+        else if (batteryLife <= 0 && isFlashlightOn) { isFlashlightOn = false; lightSource.SetActive(false); }
+
+        // Điều khiển Cúi người
+        if (Input.GetKeyDown(KeyCode.LeftControl)) ToggleCrouch();
+
+        // Tương tác
+        if (Input.GetKeyDown(KeyCode.E)) HandleInteraction();
+
+        // Âm thanh bước chân
+        if (charController.isGrounded && charController.velocity.magnitude > 0.1f && !footstepSource.isPlaying) PlayFootstep();
+    }
+
+    void ToggleFlashlight() {
+        isFlashlightOn = !isFlashlightOn;
+        lightSource.SetActive(isFlashlightOn);
+    }
+
+    void ToggleCrouch() {
+        isCrouched = !isCrouched;
+        transform.localScale = new Vector3(1, isCrouched ? crouchHeight : standHeight, 1);
+    }
+
+    void HandleInteraction() {
+        Ray ray = new Ray(Camera.main.transform.position, Camera.main.transform.forward);
+        if (Physics.Raycast(ray, out RaycastHit hit, interactionDistance)) {
+            if (hit.collider.TryGetComponent<IInteractable>(out var interactable)) {
+                interactable.Interact(this);
+            }
+        }
+    }
+
+    void PlayFootstep() {
+        footstepSource.clip = footstepClips[Random.Range(0, footstepClips.Length)];
+        footstepSource.Play();
+    }
+}
+
+public interface IInteractable {
+    void Interact(PlayerController player);
+}
+using UnityEngine;
+
+public class Door : MonoBehaviour, IInteractable
+{
+    public bool isLocked = true;
+    public string requiredKeyID = "ChìaKhóaCổng"; // ID chìa khóa cần thiết
+    private bool isOpen = false;
+
+    public void Interact(PlayerController player) {
+        if (isLocked) {
+            // Kiểm tra túi đồ của người chơi
+            if (player.inventory.Contains(requiredKeyID)) {
+                isLocked = false;
+                Debug.Log("Đã dùng chìa khóa mở cửa!");
+                OpenDoor();
+            } else {
+                Debug.Log("Cửa khóa! Cần tìm " + requiredKeyID);
+            }
+        } else {
+            OpenDoor();
+        }
+    }
+
+    void OpenDoor() {
+        isOpen = !isOpen;
+        Debug.Log(isOpen ? "Mở cửa" : "Đóng cửa");
+        // Ở đây bạn gọi Animator để xoay cửa
+        GetComponent<Animator>()?.SetBool("isOpen", isOpen);
+    }
+}
